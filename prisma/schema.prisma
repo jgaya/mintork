@@ -118,3 +118,139 @@ model Transaction {
   @@index([projectId, type])
   @@index([categoryId])
 }
+
+enum PadelClubStatus {
+  ACTIVE
+  POSSIBLY_CLOSED
+  CLOSED
+  UNVERIFIED
+}
+
+enum PadelContactType {
+  PHONE
+  WHATSAPP
+  INSTAGRAM
+  FACEBOOK
+  WEBSITE
+  EMAIL
+  BOOKING_URL
+}
+
+enum PadelScrapeStatus {
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum PadelOutreachStatus {
+  NO_RESPONSE
+  NOT_INTERESTED
+  HAS_OTHER_SYSTEM
+  INTERESTED
+  SALE_CLOSED
+}
+
+model PadelCity {
+  id            Int              @id @default(autoincrement())
+  georefId      String           @unique
+  name          String
+  province      String
+  department    String?
+  lat           Float
+  lng           Float
+  bboxJson      Json?
+  lastScrapedAt DateTime?
+  clubs         PadelClub[]
+  scrapeRuns    PadelScrapeRun[]
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@index([name, province])
+}
+
+model PadelClub {
+  id               Int                @id @default(autoincrement())
+  cityId           Int
+  city             PadelCity          @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  canonicalName    String
+  normalizedName   String
+  address          String?
+  lat              Float?
+  lng              Float?
+  status           PadelClubStatus    @default(UNVERIFIED)
+  courtsCount      Int?
+  indoorCount      Int?
+  outdoorCount     Int?
+  surfaceType      String?
+  hasLighting      Boolean?
+  openingHoursJson Json?
+  rating           Float?
+  reviewsCount     Int?
+  confidenceScore  Int                @default(0)
+  needsReview      Boolean            @default(false)
+  reviewNotes      String?            @db.Text
+  verifiedManually Boolean              @default(false)
+  contacted        Boolean              @default(false)
+  contactedAt      DateTime?
+  outreachStatus   PadelOutreachStatus?
+  outreachNotes    String?              @db.Text
+  contacts         PadelClubContact[]
+  sources          PadelClubSource[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([cityId, status])
+  @@index([cityId, normalizedName])
+  @@index([lat, lng])
+  @@index([confidenceScore])
+  @@index([contacted, outreachStatus])
+}
+
+model PadelClubContact {
+  id              Int              @id @default(autoincrement())
+  clubId          Int
+  club            PadelClub        @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  type            PadelContactType
+  value           String           @db.VarChar(500)
+  normalizedValue String           @db.VarChar(191)
+  sourceName      String           @db.VarChar(64)
+  isPrimary       Boolean          @default(false)
+  verifiedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([clubId, type, normalizedValue])
+  @@index([type, normalizedValue])
+}
+
+model PadelClubSource {
+  id             Int       @id @default(autoincrement())
+  clubId         Int
+  club           PadelClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  sourceName     String    @db.VarChar(64)
+  externalId     String    @db.VarChar(191)
+  sourceUrl      String?   @db.VarChar(700)
+  rawPayloadJson Json
+  fetchedAt      DateTime  @default(now())
+
+  @@unique([sourceName, externalId])
+  @@index([clubId])
+}
+
+model PadelScrapeRun {
+  id           Int               @id @default(autoincrement())
+  cityId       Int
+  city         PadelCity         @relation(fields: [cityId], references: [id], onDelete: Cascade)
+  sourceName   String            @db.VarChar(64)
+  status       PadelScrapeStatus @default(RUNNING)
+  itemsFound   Int               @default(0)
+  itemsNew     Int               @default(0)
+  itemsUpdated Int               @default(0)
+  itemsMerged  Int               @default(0)
+  errorLog     String?           @db.Text
+  startedAt    DateTime          @default(now())
+  finishedAt   DateTime?
+
+  @@index([cityId, startedAt])
+}
